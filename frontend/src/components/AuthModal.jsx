@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useStore } from '../context/StoreContext.jsx';
 import { api } from '../services/api.js';
 
 export default function AuthModal() {
   const { showAuthModal, setShowAuthModal, loginUser } = useStore();
+  const { pathname } = useLocation();
+  const isClienteView = pathname === '/cliente' || pathname.startsWith('/cliente/');
   const [isRegister, setIsRegister] = useState(false);
   const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
 
@@ -43,7 +46,7 @@ export default function AuthModal() {
           <input
             className="input"
             type="email"
-            placeholder="E-mail (ex: admin@techforge.com)"
+            placeholder={isClienteView ? 'Seu e-mail' : 'E-mail (ex: admin@techforge.com)'}
             value={authForm.email}
             onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
             required
@@ -51,7 +54,7 @@ export default function AuthModal() {
           <input
             className="input"
             type="password"
-            placeholder="Senha (padrão admin: 123)"
+            placeholder={isClienteView ? 'Sua senha' : 'Senha (padrão admin: 123)'}
             value={authForm.password}
             onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
             required
