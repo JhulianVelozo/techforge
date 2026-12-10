@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { formatBRL, calcularPrecoPix, calcularTotalCarrinhoPix } from '../utils/formatters.js';
@@ -7,6 +7,8 @@ import { formatBRL, calcularPrecoPix, calcularTotalCarrinhoPix } from '../utils/
 export default function CartModal() {
   const { showCart, setShowCart, cart, removeFromCart, checkout } = useStore();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isClienteView = pathname === '/cliente' || pathname.startsWith('/cliente/');
 
   if (!showCart) return null;
 
@@ -14,7 +16,7 @@ export default function CartModal() {
     try {
       await checkout();
       alert('Pedido aprovado e salvo no banco de dados!');
-      navigate('/orders');
+      navigate(isClienteView ? '/cliente/pedidos' : '/orders');
     } catch (err) {
       alert(err.message);
     }
