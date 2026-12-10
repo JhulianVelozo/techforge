@@ -1,9 +1,3 @@
-/**
- * @file utils/pricing.js
- * @description Funções puras de cálculo comercial (desconto PIX e totalização do carrinho),
- * isoladas para facilitar testes unitários (Critério CT10).
- */
-
 export function calcularPrecoPix(valorCheio) {
   if (typeof valorCheio !== 'number' || valorCheio <= 0) {
     throw new Error('Valor do produto inválido');
