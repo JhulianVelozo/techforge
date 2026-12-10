@@ -1,23 +1,6 @@
-# TechForge Hardware & Periféricos (React + JSX + PWA + IndexedDB)
+# TechForge Hardware & Periféricos
 
-E-commerce estilo **KaBuM! / Pichau / MeuPC.net** desenvolvido em **React (JSX)** com **PWA**, **Modo Claro/Escuro**, **Sistema de Cadastro/Login**, **Pedidos vinculados ao Usuário** e persistência local nativa via **IndexedDB** (`TechForgeDB`), atendendo aos critérios técnicos da Avaliação Prática SENAI (CT4 a CT10).
-
-## Competências Técnicas Atendidas
-
-- **CT4 / CT6:** Aplicação modular em JavaScript/JSX com React, Hooks (`useState`, `useEffect`), filtros combinados e tratamento de exceções.
-- **CT5:** Integração completa com banco de dados **IndexedDB** (`TechForgeDB`) contendo 3 Object Stores (`products`, `users`, `orders`), índices e operações CRUD completas.
-- **CT7:** Código documentado com cabeçalhos JSDoc (`@file`, `@description`) e comentários explicativos.
-- **CT8:** Organização padronizada de diretórios e controle de versão com `.gitignore`.
-- **CT9 / CT10:** Validação de entradas, tratamento de erros e testes unitários automatizados (`npm test`).
-- **PWA:** Configurado com `vite-plugin-pwa`, Web App Manifest e Service Worker ativo em modo `dev` e `build`.
-
-## Estrutura do Banco IndexedDB (`TechForgeDB`)
-
-O banco de dados é criado e populado automaticamente no navegador na primeira abertura:
-
-1. **`products`** (Chave primária: `id` autoIncrement, índice `category`) — Catálogo inicial com 6 hardwares e periféricos.
-2. **`users`** (Chave primária: `id` autoIncrement, índice único `email`) — Usuário administrador padrão: `admin@techforge.com` | Senha: `123`.
-3. **`orders`** (Chave primária: `id` autoIncrement, índice `userId`) — Pedidos vinculados ao `id` do usuário autenticado.
+A TechForge é um e-commerce que tem como objetivo facilitar a compra de periféricos e hardware computacionais, deixando algo bem mais intuitivo e com menos coisas para a sua distração e afins.
 
 ## Como Executar
 
