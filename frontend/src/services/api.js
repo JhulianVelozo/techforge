@@ -1,4 +1,6 @@
-const API_URL = 'http://localhost:3001/api';
+const RAW_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const BASE_URL = RAW_API_URL.replace(/\/+$/, '');
+const API_URL = BASE_URL.endsWith('/api') ? BASE_URL : `${BASE_URL}/api`;
 
 async function request(endpoint, options = {}) {
   const res = await fetch(`${API_URL}${endpoint}`, {
