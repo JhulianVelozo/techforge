@@ -1,0 +1,794 @@
+From 3b410ea154371660fcf2ec15446c86341555f643 Mon Sep 17 00:00:00 2001
+From: JhulianVelozo <jhulianhvelozo@gmail.com>
+Date: Thu, 10 Dec 2026 17:23:50 +0000
+Subject: [PATCH] =?UTF-8?q?feat(frontend):=20adiciona=20p=C3=A1gina=20da?=
+ =?UTF-8?q?=20vis=C3=A3o=20do=20cliente=20(/cliente)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Nova rota /cliente com catálogo, busca, filtro por categoria, ordenação
+  e modal de detalhes do produto
+- Nova rota /cliente/pedidos com o histórico de pedidos do cliente
+- ClienteHeader dedicado, sem link de Estoque (CRUD) ou recursos de ADMIN
+- Disponibilidade exibida apenas como status (Em estoque / Últimas unidades /
+  Indisponível); sem quantidades nem manutenção de estoque
+- CartModal e AuthModal ajustados para não levar o cliente a telas de admin
+  nem exibir credenciais de admin na visão do cliente
+---
+ frontend/src/App.jsx                          |   7 +-
+ frontend/src/components/AuthModal.jsx         |   7 +-
+ frontend/src/components/CartModal.jsx         |   6 +-
+ frontend/src/components/ClienteHeader.jsx     | 101 +++++++++
+ .../src/components/ClienteProductCard.jsx     |  45 ++++
+ .../src/components/ProductDetailModal.jsx     |  70 ++++++
+ frontend/src/index.css                        | 205 ++++++++++++++++++
+ frontend/src/pages/ClientePage.jsx            | 128 +++++++++++
+ frontend/src/pages/ClientePedidosPage.jsx     |  37 ++++
+ frontend/src/routes/AppRoutes.jsx             |   7 +
+ frontend/src/utils/formatters.js              |   9 +
+ 11 files changed, 617 insertions(+), 5 deletions(-)
+ create mode 100644 frontend/src/components/ClienteHeader.jsx
+ create mode 100644 frontend/src/components/ClienteProductCard.jsx
+ create mode 100644 frontend/src/components/ProductDetailModal.jsx
+ create mode 100644 frontend/src/pages/ClientePage.jsx
+ create mode 100644 frontend/src/pages/ClientePedidosPage.jsx
+
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index da01851..b8890ef 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -1,14 +1,19 @@
+ import React from 'react';
++import { useLocation } from 'react-router-dom';
+ import { StoreProvider } from './context/StoreContext.jsx';
+ import Header from './components/Header.jsx';
++import ClienteHeader from './components/ClienteHeader.jsx';
+ import AppRoutes from './routes/AppRoutes.jsx';
+ import CartModal from './components/CartModal.jsx';
+ import AuthModal from './components/AuthModal.jsx';
+ 
+ export default function App() {
++  const { pathname } = useLocation();
++  const isClienteView = pathname === '/cliente' || pathname.startsWith('/cliente/');
++
+   return (
+     <StoreProvider>
+-      <Header />
++      {isClienteView ? <ClienteHeader /> : <Header />}
+       <main className="container">
+         <AppRoutes />
+       </main>
+diff --git a/frontend/src/components/AuthModal.jsx b/frontend/src/components/AuthModal.jsx
+index 4de8b52..208a38b 100644
+--- a/frontend/src/components/AuthModal.jsx
++++ b/frontend/src/components/AuthModal.jsx
+@@ -1,9 +1,12 @@
+ import React, { useState } from 'react';
++import { useLocation } from 'react-router-dom';
+ import { useStore } from '../context/StoreContext.jsx';
+ import { api } from '../services/api.js';
+ 
+ export default function AuthModal() {
+   const { showAuthModal, setShowAuthModal, loginUser } = useStore();
++  const { pathname } = useLocation();
++  const isClienteView = pathname === '/cliente' || pathname.startsWith('/cliente/');
+   const [isRegister, setIsRegister] = useState(false);
+   const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
+ 
+@@ -43,7 +46,7 @@ export default function AuthModal() {
+           <input
+             className="input"
+             type="email"
+-            placeholder="E-mail (ex: admin@techforge.com)"
++            placeholder={isClienteView ? 'Seu e-mail' : 'E-mail (ex: admin@techforge.com)'}
+             value={authForm.email}
+             onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+             required
+@@ -51,7 +54,7 @@ export default function AuthModal() {
+           <input
+             className="input"
+             type="password"
+-            placeholder="Senha (padrão admin: 123)"
++            placeholder={isClienteView ? 'Sua senha' : 'Senha (padrão admin: 123)'}
+             value={authForm.password}
+             onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+             required
+diff --git a/frontend/src/components/CartModal.jsx b/frontend/src/components/CartModal.jsx
+index 372750c..07b4103 100644
+--- a/frontend/src/components/CartModal.jsx
++++ b/frontend/src/components/CartModal.jsx
+@@ -1,5 +1,5 @@
+ import React from 'react';
+-import { useNavigate } from 'react-router-dom';
++import { useNavigate, useLocation } from 'react-router-dom';
+ import { Trash2 } from 'lucide-react';
+ import { useStore } from '../context/StoreContext.jsx';
+ import { formatBRL, calcularPrecoPix, calcularTotalCarrinhoPix } from '../utils/formatters.js';
+@@ -7,6 +7,8 @@ import { formatBRL, calcularPrecoPix, calcularTotalCarrinhoPix } from '../utils/
+ export default function CartModal() {
+   const { showCart, setShowCart, cart, removeFromCart, checkout } = useStore();
+   const navigate = useNavigate();
++  const { pathname } = useLocation();
++  const isClienteView = pathname === '/cliente' || pathname.startsWith('/cliente/');
+ 
+   if (!showCart) return null;
+ 
+@@ -14,7 +16,7 @@ export default function CartModal() {
+     try {
+       await checkout();
+       alert('Pedido aprovado e salvo no banco de dados!');
+-      navigate('/orders');
++      navigate(isClienteView ? '/cliente/pedidos' : '/orders');
+     } catch (err) {
+       alert(err.message);
+     }
+diff --git a/frontend/src/components/ClienteHeader.jsx b/frontend/src/components/ClienteHeader.jsx
+new file mode 100644
+index 0000000..89ef5f2
+--- /dev/null
++++ b/frontend/src/components/ClienteHeader.jsx
+@@ -0,0 +1,101 @@
++import React, { useEffect, useState } from 'react';
++import { Link, useNavigate } from 'react-router-dom';
++import {
++  Cpu, ShoppingCart, Sun, Moon, User, LogOut, PackageCheck, Download
++} from 'lucide-react';
++import { useStore } from '../context/StoreContext.jsx';
++
++// Cabeçalho da visão do cliente: sem atalhos de estoque/CRUD ou qualquer recurso de ADMIN.
++export default function ClienteHeader() {
++  const {
++    theme, toggleTheme, search, setSearch,
++    user, logoutUser, orders, cart,
++    setShowCart, setShowAuthModal
++  } = useStore();
++
++  const navigate = useNavigate();
++  const [deferredPrompt, setDeferredPrompt] = useState(null);
++
++  useEffect(() => {
++    const handler = (e) => {
++      e.preventDefault();
++      setDeferredPrompt(e);
++    };
++    window.addEventListener('beforeinstallprompt', handler);
++    return () => window.removeEventListener('beforeinstallprompt', handler);
++  }, []);
++
++  async function handleInstallPWA() {
++    if (!deferredPrompt) return;
++    deferredPrompt.prompt();
++    await deferredPrompt.userChoice;
++    setDeferredPrompt(null);
++  }
++
++  function handleLogout() {
++    logoutUser();
++    navigate('/cliente');
++  }
++
++  return (
++    <header className="header">
++      <Link to="/cliente" className="logo" style={{ textDecoration: 'none', color: 'inherit' }}>
++        <Cpu size={28} color="#ff6500" />
++        TECH<span>FORGE</span>
++      </Link>
++
++      <div className="search-bar">
++        <input
++          type="search"
++          aria-label="Buscar produtos"
++          placeholder="Busque por RTX, Ryzen, Teclado Mecânico, SSD..."
++          value={search}
++          onChange={(e) => {
++            setSearch(e.target.value);
++            if (window.location.pathname !== '/cliente') navigate('/cliente');
++          }}
++        />
++      </div>
++
++      <div className="nav-actions">
++        {deferredPrompt && (
++          <button className="btn btn-primary" onClick={handleInstallPWA}>
++            <Download size={16} /> Instalar App
++          </button>
++        )}
++
++        <button
++          className="btn btn-ghost"
++          onClick={toggleTheme}
++          title="Alternar Modo Claro/Escuro"
++          aria-label="Alternar modo claro ou escuro"
++        >
++          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
++        </button>
++
++        {user ? (
++          <>
++            <Link to="/cliente/pedidos" className="btn btn-ghost" style={{ textDecoration: 'none' }}>
++              <PackageCheck size={16} /> Meus pedidos ({orders.length})
++            </Link>
++            <button className="btn btn-ghost" onClick={handleLogout} title="Sair">
++              <LogOut size={16} /> {user.name.split(' ')[0]}
++            </button>
++          </>
++        ) : (
++          <button className="btn btn-ghost" onClick={() => setShowAuthModal(true)}>
++            <User size={16} /> Entrar / Cadastrar
++          </button>
++        )}
++
++        <button
++          className="btn btn-primary"
++          onClick={() => setShowCart(true)}
++          aria-label={`Abrir carrinho com ${cart.length} itens`}
++        >
++          <ShoppingCart size={18} /> {cart.length}
++        </button>
++      </div>
++    </header>
++  );
++}
+diff --git a/frontend/src/components/ClienteProductCard.jsx b/frontend/src/components/ClienteProductCard.jsx
+new file mode 100644
+index 0000000..7748125
+--- /dev/null
++++ b/frontend/src/components/ClienteProductCard.jsx
+@@ -0,0 +1,45 @@
++import React from 'react';
++import { ShoppingCart, Eye } from 'lucide-react';
++import { formatBRL, calcularPrecoPix, getDisponibilidade } from '../utils/formatters.js';
++
++export default function ClienteProductCard({ product, onAddToCart, onViewDetails }) {
++  const disp = getDisponibilidade(product.stock);
++
++  return (
++    <article className="card">
++      <img
++        src={product.imageUrl}
++        alt={product.name}
++        loading="lazy"
++        onClick={() => onViewDetails(product)}
++        style={{ cursor: 'pointer' }}
++      />
++      <div className="card-body">
++        <span className="badge">
++          {product.Category?.name || 'Hardware'} • {product.brand}
++        </span>
++        <h3 className="card-title">{product.name}</h3>
++        <p className="card-specs">{product.specs}</p>
++
++        <span className={`avail avail-${disp.key}`}>{disp.label}</span>
++
++        <span className="price-old">{formatBRL(product.price)}</span>
++        <span className="price-pix">{formatBRL(calcularPrecoPix(product.price))}</span>
++        <span className="price-note">À vista no PIX (15% OFF)</span>
++
++        <div className="card-actions">
++          <button className="btn btn-outline" onClick={() => onViewDetails(product)}>
++            <Eye size={16} /> Detalhes
++          </button>
++          <button
++            className="btn btn-primary"
++            disabled={!disp.canBuy}
++            onClick={() => onAddToCart(product)}
++          >
++            <ShoppingCart size={16} /> {disp.canBuy ? 'Comprar' : 'Esgotado'}
++          </button>
++        </div>
++      </div>
++    </article>
++  );
++}
+diff --git a/frontend/src/components/ProductDetailModal.jsx b/frontend/src/components/ProductDetailModal.jsx
+new file mode 100644
+index 0000000..c7ba543
+--- /dev/null
++++ b/frontend/src/components/ProductDetailModal.jsx
+@@ -0,0 +1,70 @@
++import React, { useEffect } from 'react';
++import { ShoppingCart, X } from 'lucide-react';
++import { formatBRL, calcularPrecoPix, getDisponibilidade } from '../utils/formatters.js';
++
++export default function ProductDetailModal({ product, onClose, onAddToCart }) {
++  useEffect(() => {
++    if (!product) return undefined;
++    const onKey = (e) => e.key === 'Escape' && onClose();
++    window.addEventListener('keydown', onKey);
++    return () => window.removeEventListener('keydown', onKey);
++  }, [product, onClose]);
++
++  if (!product) return null;
++
++  const disp = getDisponibilidade(product.stock);
++  const pix = calcularPrecoPix(product.price);
++  const economia = Number(product.price) - pix;
++
++  function handleAdd() {
++    onAddToCart(product);
++    onClose();
++  }
++
++  return (
++    <div className="modal-overlay" onClick={onClose}>
++      <div
++        className="modal-content modal-wide"
++        role="dialog"
++        aria-modal="true"
++        aria-label={product.name}
++        onClick={(e) => e.stopPropagation()}
++      >
++        <button className="modal-close" onClick={onClose} aria-label="Fechar detalhes">
++          <X size={20} />
++        </button>
++
++        <div className="product-detail">
++          <img src={product.imageUrl} alt={product.name} />
++
++          <div className="product-detail-info">
++            <span className="badge">
++              {product.Category?.name || 'Hardware'} • {product.brand}
++            </span>
++            <h3>{product.name}</h3>
++
++            <span className={`avail avail-${disp.key}`}>{disp.label}</span>
++
++            <h4>Especificações</h4>
++            <p className="card-specs" style={{ marginBottom: '1rem' }}>{product.specs}</p>
++
++            <span className="price-old">{formatBRL(product.price)}</span>
++            <span className="price-pix">{formatBRL(pix)}</span>
++            <span className="price-note">
++              À vista no PIX — você economiza {formatBRL(economia)}
++            </span>
++
++            <button
++              className="btn btn-primary"
++              style={{ width: '100%', justifyContent: 'center' }}
++              disabled={!disp.canBuy}
++              onClick={handleAdd}
++            >
++              <ShoppingCart size={16} /> {disp.canBuy ? 'Adicionar ao carrinho' : 'Produto indisponível'}
++            </button>
++          </div>
++        </div>
++      </div>
++    </div>
++  );
++}
+diff --git a/frontend/src/index.css b/frontend/src/index.css
+index ba2863b..861c131 100644
+--- a/frontend/src/index.css
++++ b/frontend/src/index.css
+@@ -269,3 +269,208 @@ body {
+   width: 100%;
+   max-width: 440px;
+ }
++
++/* ===== Visão do cliente ===== */
++.hero-cliente {
++  background: var(--bg-card);
++  border: 1px solid var(--border);
++  border-left: 4px solid var(--accent);
++  border-radius: 10px;
++  padding: 1.5rem;
++  margin-bottom: 1.5rem;
++}
++
++.hero-cliente h1 {
++  font-size: clamp(1.3rem, 2.5vw, 1.9rem);
++  font-weight: 800;
++  line-height: 1.2;
++  margin-bottom: 0.4rem;
++}
++
++.hero-cliente p {
++  color: var(--text-muted);
++  max-width: 60ch;
++}
++
++.toolbar {
++  display: flex;
++  justify-content: space-between;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 0.75rem;
++  margin-bottom: 1rem;
++}
++
++.toolbar-count {
++  color: var(--text-muted);
++  font-size: 0.9rem;
++}
++
++.toolbar-sort {
++  display: flex;
++  align-items: center;
++  gap: 0.5rem;
++  font-size: 0.9rem;
++  color: var(--text-muted);
++}
++
++.toolbar-sort .input {
++  width: auto;
++}
++
++.avail {
++  align-self: flex-start;
++  font-size: 0.72rem;
++  font-weight: 700;
++  padding: 0.15rem 0.55rem;
++  border-radius: 999px;
++  margin-bottom: 0.6rem;
++}
++
++.avail-ok {
++  color: var(--pix-green);
++  border: 1px solid var(--pix-green);
++}
++
++.avail-low {
++  color: var(--accent);
++  border: 1px solid var(--accent);
++}
++
++.avail-out {
++  color: var(--text-muted);
++  border: 1px solid var(--border);
++}
++
++.card-actions {
++  display: grid;
++  grid-template-columns: 1fr 1fr;
++  gap: 0.5rem;
++}
++
++.card-actions .btn {
++  justify-content: center;
++}
++
++.btn-outline {
++  background: transparent;
++  color: var(--text-main);
++  border: 1px solid var(--border);
++}
++
++.btn-outline:hover {
++  border-color: var(--accent);
++  color: var(--accent);
++}
++
++.btn:disabled {
++  opacity: 0.5;
++  cursor: not-allowed;
++}
++
++.btn:focus-visible,
++.cat-pill:focus-visible,
++.input:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: 2px;
++}
++
++.empty-state {
++  display: flex;
++  flex-direction: column;
++  align-items: flex-start;
++  gap: 1rem;
++  color: var(--text-muted);
++}
++
++.modal-wide {
++  max-width: 760px;
++  position: relative;
++}
++
++.modal-close {
++  position: absolute;
++  top: 0.75rem;
++  right: 0.75rem;
++  background: transparent;
++  border: none;
++  color: var(--text-muted);
++  cursor: pointer;
++  padding: 0.25rem;
++  border-radius: 6px;
++}
++
++.modal-close:hover {
++  color: var(--text-main);
++}
++
++.product-detail {
++  display: grid;
++  grid-template-columns: 1fr 1fr;
++  gap: 1.5rem;
++}
++
++.product-detail img {
++  width: 100%;
++  height: 100%;
++  max-height: 340px;
++  object-fit: cover;
++  border-radius: 8px;
++  background: #fff;
++}
++
++.product-detail-info {
++  display: flex;
++  flex-direction: column;
++}
++
++.product-detail-info h3 {
++  font-size: 1.25rem;
++  margin-bottom: 0.6rem;
++}
++
++.product-detail-info h4 {
++  font-size: 0.9rem;
++  margin-bottom: 0.3rem;
++}
++
++.toast {
++  position: fixed;
++  bottom: 1.25rem;
++  left: 50%;
++  transform: translateX(-50%);
++  background: var(--bg-header);
++  color: #fff;
++  border-left: 4px solid var(--pix-green);
++  padding: 0.75rem 1.25rem;
++  border-radius: 8px;
++  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
++  z-index: 120;
++  max-width: calc(100vw - 2rem);
++}
++
++@media (max-width: 640px) {
++  .product-detail {
++    grid-template-columns: 1fr;
++  }
++
++  .header {
++    padding: 0.75rem 1rem;
++  }
++
++  .nav-actions {
++    flex-wrap: wrap;
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .card,
++  .btn,
++  body {
++    transition: none;
++  }
++
++  .card:hover {
++    transform: none;
++  }
++}
+diff --git a/frontend/src/pages/ClientePage.jsx b/frontend/src/pages/ClientePage.jsx
+new file mode 100644
+index 0000000..69602da
+--- /dev/null
++++ b/frontend/src/pages/ClientePage.jsx
+@@ -0,0 +1,128 @@
++import React, { useMemo, useRef, useState } from 'react';
++import { useStore } from '../context/StoreContext.jsx';
++import ClienteProductCard from '../components/ClienteProductCard.jsx';
++import ProductDetailModal from '../components/ProductDetailModal.jsx';
++
++const SORT_OPTIONS = [
++  { value: 'recentes', label: 'Mais recentes' },
++  { value: 'menor', label: 'Menor preço' },
++  { value: 'maior', label: 'Maior preço' },
++  { value: 'nome', label: 'Nome (A–Z)' }
++];
++
++// Visão do cliente: apenas navegação, busca, detalhes e compra.
++// Não há cadastro/edição/exclusão de produtos nem controle de estoque aqui (isso é do ADMIN).
++export default function ClientePage() {
++  const { products, categories, search, setSearch, loading, addToCart } = useStore();
++  const [selectedCategory, setSelectedCategory] = useState('ALL');
++  const [sortBy, setSortBy] = useState('recentes');
++  const [detailProduct, setDetailProduct] = useState(null);
++  const [toast, setToast] = useState('');
++  const toastTimer = useRef(null);
++
++  const visibleProducts = useMemo(() => {
++    const term = search.trim().toLowerCase();
++
++    const filtered = products.filter((p) => {
++      const matchCat = selectedCategory === 'ALL' || p.categoryId === Number(selectedCategory);
++      const matchSearch =
++        p.name.toLowerCase().includes(term) || p.brand.toLowerCase().includes(term);
++      return matchCat && matchSearch;
++    });
++
++    const sorted = [...filtered];
++    if (sortBy === 'menor') sorted.sort((a, b) => a.price - b.price);
++    if (sortBy === 'maior') sorted.sort((a, b) => b.price - a.price);
++    if (sortBy === 'nome') sorted.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
++    return sorted;
++  }, [products, selectedCategory, search, sortBy]);
++
++  function handleAddToCart(product) {
++    addToCart(product);
++    setToast(`${product.name} foi adicionado ao carrinho.`);
++    window.clearTimeout(toastTimer.current);
++    toastTimer.current = window.setTimeout(() => setToast(''), 2500);
++  }
++
++  function clearFilters() {
++    setSelectedCategory('ALL');
++    setSearch('');
++  }
++
++  return (
++    <>
++      <section className="hero-cliente">
++        <h1>Hardware e periféricos com 15% de desconto no PIX</h1>
++        <p>Escolha sua peça, compare as especificações e finalize em poucos cliques.</p>
++      </section>
++
++      <div className="categories-bar" role="tablist" aria-label="Categorias">
++        <button
++          role="tab"
++          aria-selected={selectedCategory === 'ALL'}
++          className={`cat-pill ${selectedCategory === 'ALL' ? 'active' : ''}`}
++          onClick={() => setSelectedCategory('ALL')}
++        >
++          Todos os Hardwares
++        </button>
++        {categories.map((cat) => (
++          <button
++            key={cat.id}
++            role="tab"
++            aria-selected={Number(selectedCategory) === cat.id}
++            className={`cat-pill ${Number(selectedCategory) === cat.id ? 'active' : ''}`}
++            onClick={() => setSelectedCategory(cat.id)}
++          >
++            {cat.name}
++          </button>
++        ))}
++      </div>
++
++      <div className="toolbar">
++        <span className="toolbar-count">
++          {loading ? 'Carregando…' : `${visibleProducts.length} produto(s) encontrado(s)`}
++        </span>
++        <label className="toolbar-sort">
++          Ordenar por
++          <select
++            className="input"
++            value={sortBy}
++            onChange={(e) => setSortBy(e.target.value)}
++          >
++            {SORT_OPTIONS.map((opt) => (
++              <option key={opt.value} value={opt.value}>{opt.label}</option>
++            ))}
++          </select>
++        </label>
++      </div>
++
++      {loading ? (
++        <p>Carregando catálogo...</p>
++      ) : visibleProducts.length === 0 ? (
++        <div className="panel-box empty-state">
++          <p>Nenhum produto encontrado para esta busca.</p>
++          <button className="btn btn-primary" onClick={clearFilters}>Limpar filtros</button>
++        </div>
++      ) : (
++        <div className="products-grid">
++          {visibleProducts.map((prod) => (
++            <ClienteProductCard
++              key={prod.id}
++              product={prod}
++              onAddToCart={handleAddToCart}
++              onViewDetails={setDetailProduct}
++            />
++          ))}
++        </div>
++      )}
++
++      <ProductDetailModal
++        product={detailProduct}
++        onClose={() => setDetailProduct(null)}
++        onAddToCart={handleAddToCart}
++      />
++
++      {toast && <div className="toast" role="status">{toast}</div>}
++    </>
++  );
++}
+diff --git a/frontend/src/pages/ClientePedidosPage.jsx b/frontend/src/pages/ClientePedidosPage.jsx
+new file mode 100644
+index 0000000..423e0b5
+--- /dev/null
++++ b/frontend/src/pages/ClientePedidosPage.jsx
+@@ -0,0 +1,37 @@
++import React from 'react';
++import { Link, Navigate } from 'react-router-dom';
++import { useStore } from '../context/StoreContext.jsx';
++import { formatBRL } from '../utils/formatters.js';
++
++export default function ClientePedidosPage() {
++  const { user, orders } = useStore();
++
++  if (!user) {
++    return <Navigate to="/cliente" replace />;
++  }
++
++  return (
++    <div className="panel-box">
++      <h2>Meus Pedidos ({user.name})</h2>
++      {orders.length === 0 ? (
++        <div style={{ marginTop: '1rem' }}>
++          <p style={{ color: 'var(--text-muted)', marginBottom: '1rem' }}>
++            Você ainda não fez nenhum pedido.
++          </p>
++          <Link to="/cliente" className="btn btn-primary" style={{ textDecoration: 'none' }}>
++            Ver produtos
++          </Link>
++        </div>
++      ) : (
++        orders.map((ord) => (
++          <div key={ord.id} style={{ padding: '1rem 0', borderBottom: '1px solid var(--border)' }}>
++            <strong>Pedido #{ord.id}</strong> • Status:{' '}
++            <span style={{ color: 'var(--pix-green)' }}>{ord.status}</span>
++            <p style={{ fontSize: '0.9rem', margin: '0.3rem 0' }}>Itens: {ord.itemsSummary}</p>
++            <strong>Total Pago (PIX): {formatBRL(ord.total)}</strong>
++          </div>
++        ))
++      )}
++    </div>
++  );
++}
+diff --git a/frontend/src/routes/AppRoutes.jsx b/frontend/src/routes/AppRoutes.jsx
+index b4c4bef..c58dfde 100644
+--- a/frontend/src/routes/AppRoutes.jsx
++++ b/frontend/src/routes/AppRoutes.jsx
+@@ -3,6 +3,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
+ import StorePage from '../pages/StorePage.jsx';
+ import AdminPage from '../pages/AdminPage.jsx';
+ import OrdersPage from '../pages/OrdersPage.jsx';
++import ClientePage from '../pages/ClientePage.jsx';
++import ClientePedidosPage from '../pages/ClientePedidosPage.jsx';
+ 
+ export default function AppRoutes() {
+   return (
+@@ -10,6 +12,11 @@ export default function AppRoutes() {
+       <Route path="/" element={<StorePage />} />
+       <Route path="/admin" element={<AdminPage />} />
+       <Route path="/orders" element={<OrdersPage />} />
++
++      {/* Visão do cliente (sem recursos de ADMIN) */}
++      <Route path="/cliente" element={<ClientePage />} />
++      <Route path="/cliente/pedidos" element={<ClientePedidosPage />} />
++
+       <Route path="*" element={<Navigate to="/" replace />} />
+     </Routes>
+   );
+diff --git a/frontend/src/utils/formatters.js b/frontend/src/utils/formatters.js
+index d391fa1..1e3f38e 100644
+--- a/frontend/src/utils/formatters.js
++++ b/frontend/src/utils/formatters.js
+@@ -15,3 +15,12 @@ export function calcularTotalCarrinhoPix(itens) {
+     itens.reduce((acc, item) => acc + calcularPrecoPix(item.price), 0).toFixed(2)
+   );
+ }
++
++// Disponibilidade exibida ao cliente (sem expor quantidades de estoque)
++export function getDisponibilidade(stock) {
++  const qtd = Number(stock);
++  if (!Number.isFinite(qtd)) return { key: 'ok', label: 'Em estoque', canBuy: true };
++  if (qtd <= 0) return { key: 'out', label: 'Indisponível', canBuy: false };
++  if (qtd <= 5) return { key: 'low', label: 'Últimas unidades', canBuy: true };
++  return { key: 'ok', label: 'Em estoque', canBuy: true };
++}
+-- 
+2.43.0
+
